@@ -94,6 +94,42 @@ data class SampleMealPreset(
                 // Grid 4: Fruit Slices
                 drawRectRegion(canvas, cx + 10f, cy + 10f, cx + 150f, cy + 110f, Color.parseColor("#A855F7"))
             }
+            "preset_snacks" -> {
+                // All Types of Snacks Platter: Golden Crispy Samosas, Fries, Pakoras
+                platePaint.color = Color.parseColor("#FFFFFF")
+                canvas.drawCircle(cx, cy, 175f, platePaint)
+
+                // Samosa & Pakora golden triangles and crispy textures (Golden Brown/Amber)
+                drawSlice(canvas, cx, cy, 160f, 0f, 180f, Color.parseColor("#D97706"))
+                // French fries / crispy chips (Yellow Gold)
+                drawSlice(canvas, cx, cy, 160f, 180f, 300f, Color.parseColor("#F59E0B"))
+                // Dipping Chutneys / Sauce
+                drawSlice(canvas, cx, cy, 160f, 300f, 340f, Color.parseColor("#DC2626"))
+                // Mint Dip
+                drawSlice(canvas, cx, cy, 160f, 340f, 360f, Color.parseColor("#15803D"))
+            }
+            "preset_no_veg" -> {
+                // Without Vegetable Food: Pure Chicken / Meat & Plain Rice
+                platePaint.color = Color.parseColor("#F8FAFC")
+                canvas.drawCircle(cx, cy, 175f, platePaint)
+
+                // Large White Steamed Rice portion (55%)
+                drawSlice(canvas, cx, cy, 160f, 0f, 200f, Color.parseColor("#E2E8F0"))
+                // Grilled Chicken / Mutton Roast (Protein - 45%) - No greens
+                drawSlice(canvas, cx, cy, 160f, 200f, 360f, Color.parseColor("#B45309"))
+            }
+            "preset_liquids" -> {
+                // Liquids & Beverages: Soup, Smoothie, Juices
+                platePaint.color = Color.parseColor("#E0F2FE")
+                canvas.drawRoundRect(cx - 160f, cy - 160f, cx + 160f, cy + 160f, 32f, 32f, platePaint)
+
+                // Liquid Bowl 1: Tomato Herb Soup (Red/Orange Liquid)
+                drawKatori(canvas, cx - 65f, cy - 50f, 60f, Color.parseColor("#EA580C"))
+                // Liquid Bowl 2: Green Detox Smoothie (Green Fluid)
+                drawKatori(canvas, cx + 65f, cy - 50f, 60f, Color.parseColor("#059669"))
+                // Liquid Bowl 3: Golden Turmeric Latte / Juice
+                drawKatori(canvas, cx, cy + 65f, 65f, Color.parseColor("#FBBF24"))
+            }
             else -> {
                 // Default Balanced Plate
                 platePaint.color = Color.WHITE
@@ -174,6 +210,27 @@ data class SampleMealPreset(
                 description = "Equal compartments with rice, veggies, protein & fruits",
                 container = FoodContainer.BENTO_BOX,
                 previewColor = Color.parseColor("#A855F7")
+            ),
+            SampleMealPreset(
+                id = "preset_snacks",
+                title = "🍟 All Types of Snacks Platter",
+                description = "Deep-fried samosas, crispy pakoras & french fries (High Snack %)",
+                container = FoodContainer.ROUND_PLATE,
+                previewColor = Color.parseColor("#EF4444")
+            ),
+            SampleMealPreset(
+                id = "preset_no_veg",
+                title = "🍗 Without Vegetable Food",
+                description = "Grilled chicken & plain white rice with 0% vegetables",
+                container = FoodContainer.ROUND_PLATE,
+                previewColor = Color.parseColor("#F59E0B")
+            ),
+            SampleMealPreset(
+                id = "preset_liquids",
+                title = "🥤 Liquids & Beverages Duo",
+                description = "Tomato herb soup, detox green smoothie & fresh juice",
+                container = FoodContainer.SQUARE_TRAY,
+                previewColor = Color.parseColor("#06B6D4")
             )
         )
     }

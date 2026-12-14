@@ -1,0 +1,147 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User profile with authentication and summary metrics",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User's display name from Google Sign-In"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "User's email address"
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Optional profile photo URL"
+        },
+        "mealsAnalyzed": {
+          "type": "integer",
+          "description": "Total count of meals analyzed"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp; clients must use FieldValue.serverTimestamp()"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp; clients must use FieldValue.serverTimestamp()"
+        }
+      },
+      "required": ["userId", "displayName", "email", "createdAt"]
+    },
+    "MealRecord": {
+      "title": "MealRecord",
+      "description": "Nutritional and category analysis record for a meal or food plate",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier of the meal record"
+        },
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner"
+        },
+        "mealTitle": {
+          "type": "string",
+          "description": "User-assigned or auto-generated title for the meal"
+        },
+        "containerType": {
+          "type": "string",
+          "description": "Container type used for analysis (e.g. ROUND_PLATE, COMPARTMENT_TRAY)"
+        },
+        "healthyPlateScore": {
+          "type": "integer",
+          "description": "Healthy plate compliance score from 0 to 100"
+        },
+        "healthStatus": {
+          "type": "string",
+          "description": "Health status summary text (e.g. Excellent, Balanced, High Sugar)"
+        },
+        "primaryCategory": {
+          "type": "string",
+          "description": "Primary food category (VEGETABLE_FOOD, WITHOUT_VEGETABLE_FOOD, ALL_TYPES_OF_SNACKS, LIQUIDS_AND_BEVERAGES)"
+        },
+        "vegFoodPct": {
+          "type": "number",
+          "description": "Percentage of vegetable food (0-100)"
+        },
+        "withoutVegFoodPct": {
+          "type": "number",
+          "description": "Percentage of without-vegetable food (0-100)"
+        },
+        "snacksPct": {
+          "type": "number",
+          "description": "Percentage of snacks (0-100)"
+        },
+        "liquidsPct": {
+          "type": "number",
+          "description": "Percentage of liquids & beverages (0-100)"
+        },
+        "vegetablesPct": {
+          "type": "number",
+          "description": "DIP detected vegetable proportion"
+        },
+        "grainsPct": {
+          "type": "number",
+          "description": "DIP detected grains proportion"
+        },
+        "proteinPct": {
+          "type": "number",
+          "description": "DIP detected protein proportion"
+        },
+        "fruitsPct": {
+          "type": "number",
+          "description": "DIP detected fruits proportion"
+        },
+        "fatsPct": {
+          "type": "number",
+          "description": "DIP detected fats proportion"
+        },
+        "dairyPct": {
+          "type": "number",
+          "description": "DIP detected dairy proportion"
+        },
+        "suggestions": {
+          "type": "array",
+          "description": "Dietary recommendations list"
+        },
+        "detectedItems": {
+          "type": "array",
+          "description": "Food items identified in the dish"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp; clients must use FieldValue.serverTimestamp()"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Update timestamp; clients must use FieldValue.serverTimestamp()"
+        }
+      },
+      "required": ["id", "userId", "mealTitle", "healthyPlateScore", "primaryCategory", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profile documents keyed by Firebase Auth UID"
+    },
+    "/users/{userId}/meals/{mealId}": {
+      "schema": { "$ref": "#/entities/MealRecord" },
+      "description": "User's analyzed meal history and nutritional breakdowns"
+    }
+  }
+}

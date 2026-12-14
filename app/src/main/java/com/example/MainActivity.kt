@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -63,12 +64,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import com.example.auth.AuthViewModel
 import com.example.ui.MainViewModel
 import com.example.ui.NavTab
 import com.example.ui.screens.AnalysisScreen
 import com.example.ui.screens.HistoryScreen
 import com.example.ui.screens.NutriBotScreen
 import com.example.ui.screens.ResultsScreen
+import com.example.ui.screens.SignInScreen
 import com.example.ui.screens.WelcomeScreen
 import com.example.ui.theme.BentoOnPurpleContainer
 import com.example.ui.theme.BentoPurpleContainer
@@ -76,6 +82,7 @@ import com.example.ui.theme.BentoPurplePrimary
 import com.example.ui.theme.NutriCitrusOrange
 import com.example.ui.theme.NutriGreenPrimary
 import com.example.ui.theme.NutriPlateTheme
+import com.google.firebase.auth.FirebaseAuth
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -83,7 +90,20 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             NutriPlateTheme {
-                NutriPlateMainApp()
+                val authViewModel: AuthViewModel = viewModel()
+                val authState by authViewModel.uiState.collectAsState()
+                val currentUser by authViewModel.currentUserFlow.collectAsState(initial = FirebaseAuth.getInstance().currentUser)
+
+                if (currentUser == null) {
+                    SignInScreen(
+                        authViewModel = authViewModel,
+                        authState = authState
+                    )
+                } else {
+                    NutriPlateMainApp(
+                        authViewModel = authViewModel
+                    )
+                }
             }
         }
     }
@@ -91,7 +111,8 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun NutriPlateMainApp(
-    viewModel: MainViewModel = viewModel()
+    viewModel: MainViewModel = viewModel(),
+    authViewModel: AuthViewModel = viewModel()
 ) {
     val currentTab by viewModel.currentTab.collectAsState()
     val selectedContainer by viewModel.selectedContainer.collectAsState()
@@ -99,12 +120,89 @@ fun NutriPlateMainApp(
     val processingStatusText by viewModel.processingStatusText.collectAsState()
     val currentAnalysisResult by viewModel.currentAnalysisResult.collectAsState()
     val historyAnalyses by viewModel.historyAnalyses.collectAsState(initial = emptyList())
+    val firestoreMeals by viewModel.firestoreMeals.collectAsState()
+    val userProfile by viewModel.userProfile.collectAsState()
     val chatMessages by viewModel.chatMessages.collectAsState()
     val isBotThinking by viewModel.isBotThinking.collectAsState()
     val generatedPdfFile by viewModel.generatedPdfFile.collectAsState()
+    val isGoogleSearchEnabled by viewModel.isGoogleSearchEnabled.collectAsState()
+    val isVerifyingCategory by viewModel.isVerifyingCategory.collectAsState()
+    val customClassificationResult by viewModel.customClassificationResult.collectAsState()
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
+        topBar = {
+            Surface(
+                color = Color(0xFFFBFDF8),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "🥗 NutriPlate",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = Color(0xFF1B5E20)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color(0xFFE8F5E9)
+                        ) {
+                            Text(
+                                text = "☁️ Firestore Online",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFF2E7D32),
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+
+                    // User Profile / Sign Out Pill
+                    val user = FirebaseAuth.getInstance().currentUser
+                    val displayName = user?.displayName?.split(" ")?.firstOrNull()
+                        ?: userProfile?.displayName?.split(" ")?.firstOrNull()
+                        ?: user?.email?.split("@")?.firstOrNull()
+                        ?: "Account"
+
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = Color(0xFFF1F8E9),
+                        border = BorderStroke(1.dp, Color(0xFFA5D6A7)),
+                        modifier = Modifier
+                            .clickable { authViewModel.signOut() }
+                            .testTag("sign_out_button")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = displayName,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFF1B5E20)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ExitToApp,
+                                contentDescription = "Sign Out",
+                                tint = Color(0xFF2E7D32),
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        },
         floatingActionButton = {
             AnimatedVisibility(
                 visible = currentTab != NavTab.ANALYSIS,
@@ -261,6 +359,9 @@ fun NutriPlateMainApp(
                         onContainerSelected = { viewModel.selectContainer(it) },
                         onImageSelected = { viewModel.processUri(it) },
                         onPresetSelected = { viewModel.processSamplePreset(it) },
+                        onClassifyFoodItem = { viewModel.classifyFoodItem(it) },
+                        customClassificationResult = customClassificationResult,
+                        isVerifyingCategory = isVerifyingCategory,
                         isProcessing = isProcessing,
                         processingStatusText = processingStatusText
                     )
@@ -270,11 +371,15 @@ fun NutriPlateMainApp(
                         onExportPdfClicked = { viewModel.exportPdfReport() },
                         onAskNutriBotClicked = { viewModel.selectTab(NavTab.NUTRIBOT) },
                         onAnalyzeWithGeminiClicked = { viewModel.analyzeCurrentImageWithGemini() },
+                        onVerifyWithGoogleSearchClicked = { viewModel.verifyCategoryWithGoogleSearch() },
+                        isVerifyingCategory = isVerifyingCategory,
                         generatedPdfFile = generatedPdfFile
                     )
 
                     NavTab.HISTORY -> HistoryScreen(
                         analyses = historyAnalyses,
+                        firestoreMeals = firestoreMeals,
+                        onDeleteFirestoreMeal = { viewModel.deleteFirestoreMeal(it) },
                         onSelectHistoryItem = { entity ->
                             // Switch to Results when selecting a historical record
                             viewModel.selectTab(NavTab.RESULTS)
@@ -285,6 +390,8 @@ fun NutriPlateMainApp(
                     NavTab.NUTRIBOT -> NutriBotScreen(
                         messages = chatMessages,
                         isThinking = isBotThinking,
+                        isGoogleSearchEnabled = isGoogleSearchEnabled,
+                        onToggleGoogleSearch = { viewModel.toggleGoogleSearch() },
                         onSendMessage = { text, thinking ->
                             viewModel.sendChatMessage(text, thinking)
                         },

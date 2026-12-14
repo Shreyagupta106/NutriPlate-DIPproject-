@@ -23,5 +23,15 @@ data class AnalysisResult(
     val healthStatus: String,
     val recommendations: List<String>,
     val processingTimeMs: Long,
-    val stageSnapshots: List<DipStageSnapshot>
+    val stageSnapshots: List<DipStageSnapshot>,
+    val categoryBreakdown: FoodCategoryBreakdown = FoodCategoryBreakdown(
+        primaryType = FoodCategoryType.VEGETABLE_FOOD,
+        vegFoodPct = 45f,
+        withoutVegFoodPct = 40f,
+        snacksPct = 5f,
+        liquidsPct = 10f,
+        detectedItems = listOf("Vegetables", "Main Course"),
+        classificationReason = "Default balanced classification",
+        healthNotes = "Standard wholesome meal balance"
+    )
 )

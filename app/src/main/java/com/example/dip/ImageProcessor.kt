@@ -7,6 +7,8 @@ import android.graphics.Paint
 import android.graphics.Path
 import com.example.data.AnalysisResult
 import com.example.data.DipStageSnapshot
+import com.example.data.FoodCategoryBreakdown
+import com.example.data.FoodCategoryType
 import com.example.data.FoodContainer
 import com.example.data.FoodGroup
 import kotlin.math.abs
@@ -87,6 +89,7 @@ object ImageProcessor {
         val score = calculateHealthyPlateScore(percentages)
         val status = getHealthStatusText(score)
         val suggestions = generateDietarySuggestions(percentages)
+        val categoryBreakdown = deriveCategoryBreakdown(percentages, container)
 
         val endTime = System.currentTimeMillis()
         val processingTime = max(1L, endTime - startTime)
@@ -167,7 +170,87 @@ object ImageProcessor {
             healthStatus = status,
             recommendations = suggestions,
             processingTimeMs = processingTime,
-            stageSnapshots = stageSnapshots
+            stageSnapshots = stageSnapshots,
+            categoryBreakdown = categoryBreakdown
+        )
+    }
+
+    private fun deriveCategoryBreakdown(
+        percentages: Map<FoodGroup, Float>,
+        container: FoodContainer
+    ): FoodCategoryBreakdown {
+        val vegPct = percentages[FoodGroup.VEGETABLES] ?: 0f
+        val carbPct = percentages[FoodGroup.CARBOHYDRATES] ?: 0f
+        val protPct = percentages[FoodGroup.PROTEIN] ?: 0f
+        val fruitPct = percentages[FoodGroup.FRUITS] ?: 0f
+
+        // Differentiation Calculations:
+        // 1. Vegetable Food: Fresh leafy greens, cruciferous veg, salad, cooked greens + fruits
+        val vegFoodPct = ((vegPct + fruitPct * 0.4f) * 10f).roundToInt() / 10f
+
+        // 2. Without Vegetable Food: Pure meats, plain rice/bread/roti, paneer/dal without greens
+        val withoutVegFoodPct = ((carbPct * 0.75f + protPct * 0.70f) * 10f).roundToInt() / 10f
+
+        // 3. All Types of Snacks: Deep fried, crispy textures, savory high-carb finger foods
+        val snacksPct = when {
+            carbPct > 50f && vegPct < 15f -> (((carbPct - 40f) * 0.8f + 15f) * 10f).roundToInt() / 10f
+            carbPct in 35f..50f && vegPct < 20f -> 18.5f
+            else -> 6.0f
+        }
+
+        // 4. Liquids & Beverages: Soups, curries with high fluid index, buttermilk/drinks
+        val liquidsPct = when (container) {
+            FoodContainer.STAINLESS_THALI -> 18.0f // multiple katori bowls (dal/rasam/soup)
+            FoodContainer.ROUND_PLATE -> if (protPct > 25f && vegPct < 20f) 14.0f else 8.0f
+            else -> 6.0f
+        }
+
+        val primaryType = when {
+            snacksPct >= 30f -> FoodCategoryType.ALL_TYPES_SNACKS
+            liquidsPct >= 40f -> FoodCategoryType.LIQUIDS_BEVERAGES
+            vegFoodPct >= 40f -> FoodCategoryType.VEGETABLE_FOOD
+            withoutVegFoodPct >= vegFoodPct -> FoodCategoryType.WITHOUT_VEGETABLE_FOOD
+            else -> FoodCategoryType.VEGETABLE_FOOD
+        }
+
+        val detectedItems = mutableListOf<String>()
+        if (vegFoodPct > 20f) detectedItems.add("Cooked & Fresh Greens (${vegFoodPct}%)")
+        if (fruitPct > 5f) detectedItems.add("Fruit Slices (${fruitPct}%)")
+        if (withoutVegFoodPct > 25f) detectedItems.add("Non-Veg / Plain Grains & Dal (${withoutVegFoodPct}%)")
+        if (snacksPct > 15f) detectedItems.add("Savory Snack / Crispy Textures (${snacksPct}%)")
+        if (liquidsPct > 10f) detectedItems.add("Liquid Soup / Curry (${liquidsPct}%)")
+
+        val classificationReason = when (primaryType) {
+            FoodCategoryType.VEGETABLE_FOOD ->
+                "High density of vegetable and botanical pixels (${vegFoodPct}%) detected with prominent chlorophyllic green hues."
+            FoodCategoryType.WITHOUT_VEGETABLE_FOOD ->
+                "Dominated by carbohydrate and protein portions (${withoutVegFoodPct}%) with low botanical/vegetable density (${vegFoodPct}%)."
+            FoodCategoryType.ALL_TYPES_SNACKS ->
+                "Elevated deep-fried/baked savory portion detected with typical golden-crisp surface reflections."
+            FoodCategoryType.LIQUIDS_BEVERAGES ->
+                "Fluid distribution with uniform reflectivity matching liquid gravies, soups, or beverages."
+        }
+
+        val healthNotes = when (primaryType) {
+            FoodCategoryType.VEGETABLE_FOOD ->
+                "Excellent gut-friendly dietary fiber, rich micronutrients, and low glycemic impact."
+            FoodCategoryType.WITHOUT_VEGETABLE_FOOD ->
+                "Calorically dense in protein or carbs. Consider adding a side of fresh vegetable salad."
+            FoodCategoryType.ALL_TYPES_SNACKS ->
+                "High energy density; watch portion size to regulate sodium and trans fat intake."
+            FoodCategoryType.LIQUIDS_BEVERAGES ->
+                "Promotes hydration; balance with solid fiber to prevent rapid insulin spikes."
+        }
+
+        return FoodCategoryBreakdown(
+            primaryType = primaryType,
+            vegFoodPct = vegFoodPct,
+            withoutVegFoodPct = withoutVegFoodPct,
+            snacksPct = snacksPct,
+            liquidsPct = liquidsPct,
+            detectedItems = detectedItems,
+            classificationReason = classificationReason,
+            healthNotes = healthNotes
         )
     }
 

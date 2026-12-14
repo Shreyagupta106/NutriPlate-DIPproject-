@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -9,6 +10,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,7 +30,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -39,6 +49,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,10 +60,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
 import com.example.gemini.ChatMessage
 import com.example.ui.theme.BentoBlueContainer
 import com.example.ui.theme.BentoBorderColor
@@ -62,19 +76,42 @@ import com.example.ui.theme.BentoOnPurpleContainer
 import com.example.ui.theme.BentoPurpleContainer
 import com.example.ui.theme.BentoPurplePrimary
 import com.example.ui.theme.SoftWhiteBg
+import com.google.accompanist.permissions.ExperimentalPermissionsApi
+import com.google.accompanist.permissions.isGranted
+import com.google.accompanist.permissions.rememberPermissionState
+import com.google.accompanist.permissions.shouldShowRationale
+import java.io.File
 
+@OptIn(ExperimentalLayoutApi::class, ExperimentalPermissionsApi::class)
 @Composable
 fun NutriBotScreen(
     messages: List<ChatMessage>,
     isThinking: Boolean,
+    isGoogleSearchEnabled: Boolean = true,
+    onToggleGoogleSearch: () -> Unit = {},
     onSendMessage: (String, Boolean) -> Unit,
     onUploadImageForGeminiAnalysis: (Uri) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     var inputText by remember { mutableStateOf("") }
-    var useThinkingMode by remember { mutableStateOf(true) }
+    var useThinkingMode by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
+    val uriHandler = LocalUriHandler.current
 
+    var showAttachOptionsDialog by remember { mutableStateOf(false) }
+    var tempCameraUri by remember { mutableStateOf<Uri?>(null) }
+
+    // Full-resolution Camera Capture Launcher
+    val takePictureLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { success ->
+        if (success && tempCameraUri != null) {
+            onUploadImageForGeminiAnalysis(tempCameraUri!!)
+        }
+    }
+
+    // Photo picker launcher (Gallery)
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
@@ -83,11 +120,53 @@ fun NutriBotScreen(
         }
     }
 
+    // Helper to generate temporary file URI via FileProvider
+    fun launchCameraDirectly() {
+        try {
+            val photoFile = File.createTempFile(
+                "nutribot_capture_${System.currentTimeMillis()}",
+                ".jpg",
+                context.cacheDir
+            ).apply {
+                createNewFile()
+                deleteOnExit()
+            }
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                photoFile
+            )
+            tempCameraUri = uri
+            takePictureLauncher.launch(uri)
+        } catch (e: Exception) {
+            photoPickerLauncher.launch("image/*")
+        }
+    }
+
+    // Accompanist Permissions state for Camera access
+    val cameraPermissionState = rememberPermissionState(
+        permission = android.Manifest.permission.CAMERA
+    ) { isGranted ->
+        if (isGranted) {
+            launchCameraDirectly()
+        }
+    }
+
+    fun handleCameraClick() {
+        showAttachOptionsDialog = false
+        if (cameraPermissionState.status.isGranted) {
+            launchCameraDirectly()
+        } else {
+            cameraPermissionState.launchPermissionRequest()
+        }
+    }
+
     val quickPrompts = listOf(
-        "Analyze image with Gemini 3.1 Pro",
-        "Explain CLAHE contrast step",
-        "What is Otsu thresholding?",
-        "WHO vegetable ratio guidelines"
+        "🥦 Differentiate Veggie vs Without-Veg food",
+        "🍟 Classify Snacks: Samosas vs Healthy snacks",
+        "🥤 Liquids & Beverages: Soups vs Juices",
+        "🔍 Google Search: Glycemic index of white rice",
+        "📸 Camera plate analysis"
     )
 
     LaunchedEffect(messages.size) {
@@ -141,25 +220,50 @@ fun NutriBotScreen(
                 }
             }
 
-            // Thinking Mode Toggle Chip
-            FilterChip(
-                selected = useThinkingMode,
-                onClick = { useThinkingMode = !useThinkingMode },
-                label = { Text("Thinking Mode", style = MaterialTheme.typography.labelSmall) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Default.Psychology,
-                        contentDescription = "Thinking",
-                        tint = if (useThinkingMode) BentoOnPurpleContainer else BentoPurplePrimary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = BentoPurpleContainer,
-                    selectedLabelColor = BentoOnPurpleContainer
-                ),
-                shape = RoundedCornerShape(20.dp)
-            )
+            // Controls Row: Google Search Data & Thinking Mode Chips
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                // Google Search Grounding Chip
+                FilterChip(
+                    selected = isGoogleSearchEnabled,
+                    onClick = onToggleGoogleSearch,
+                    label = { Text("Google Search", style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp)) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Public,
+                            contentDescription = "Google Search Data",
+                            tint = if (isGoogleSearchEnabled) BentoOnBlueContainer else Color.Gray,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = BentoBlueContainer,
+                        selectedLabelColor = BentoOnBlueContainer
+                    ),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.testTag("google_search_toggle_chip")
+                )
+
+                // Thinking Mode Toggle Chip
+                FilterChip(
+                    selected = useThinkingMode,
+                    onClick = { useThinkingMode = !useThinkingMode },
+                    label = { Text("Thinking", style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp)) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Psychology,
+                            contentDescription = "Thinking",
+                            tint = if (useThinkingMode) BentoOnPurpleContainer else Color.Gray,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = BentoPurpleContainer,
+                        selectedLabelColor = BentoOnPurpleContainer
+                    ),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.testTag("thinking_mode_toggle_chip")
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -189,14 +293,39 @@ fun NutriBotScreen(
                             containerColor = if (isUser) BentoPurplePrimary else BentoLightPurpleContainer
                         ),
                         border = if (isUser) null else BorderStroke(1.dp, BentoBorderColor.copy(alpha = 0.4f)),
-                        modifier = Modifier.fillMaxWidth(0.85f)
+                        modifier = Modifier.fillMaxWidth(0.88f)
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
-                            Text(
-                                text = if (isUser) "You" else "NutriBot AI",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = if (isUser) Color.White.copy(alpha = 0.8f) else BentoOnPurpleContainer.copy(alpha = 0.7f)
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (isUser) "You" else "NutriBot AI",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = if (isUser) Color.White.copy(alpha = 0.8f) else BentoOnPurpleContainer.copy(alpha = 0.7f)
+                                )
+
+                                if (msg.isGoogleSearchGrounded) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(BentoBlueContainer)
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = "🌐 Google Search Grounded",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.Bold
+                                            ),
+                                            color = BentoOnBlueContainer
+                                        )
+                                    }
+                                }
+                            }
+
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = msg.text,
@@ -204,6 +333,86 @@ fun NutriBotScreen(
                                 color = if (isUser) Color.White else BentoOnPurpleContainer,
                                 lineHeight = 18.sp
                             )
+
+                            // Show Grounding Search Queries
+                            if (msg.googleSearchQueries.isNotEmpty()) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = "Searched on Google:",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = Color(0xFF0284C7)
+                                )
+                                Spacer(modifier = Modifier.height(3.dp))
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    msg.googleSearchQueries.forEach { q ->
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(Color.White.copy(alpha = 0.8f))
+                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(
+                                                text = "🔍 $q",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                                color = Color(0xFF0F172A)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Show Grounding Sources
+                            if (msg.googleSearchSources.isNotEmpty()) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = "Verified Web Sources:",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = Color(0xFF0284C7)
+                                )
+                                Spacer(modifier = Modifier.height(3.dp))
+                                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    msg.googleSearchSources.take(3).forEach { src ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(Color.White.copy(alpha = 0.7f))
+                                                .clickable {
+                                                    try {
+                                                        uriHandler.openUri(src.url)
+                                                    } catch (e: Exception) {
+                                                        // Ignore
+                                                    }
+                                                }
+                                                .padding(horizontal = 6.dp, vertical = 3.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Language,
+                                                contentDescription = "Web",
+                                                tint = BentoPurplePrimary,
+                                                modifier = Modifier.size(11.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(
+                                                text = src.title,
+                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                                color = Color(0xFF0284C7),
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -230,7 +439,7 @@ fun NutriBotScreen(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "NutriBot is analyzing & thinking...",
+                                    text = if (isGoogleSearchEnabled) "NutriBot is querying Gemini & searching Google..." else "NutriBot is analyzing...",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = BentoOnBlueContainer
                                 )
@@ -255,8 +464,8 @@ fun NutriBotScreen(
                     modifier = Modifier
                         .clip(RoundedCornerShape(16.dp))
                         .clickable {
-                            if (prompt == "Analyze image with Gemini 3.1 Pro") {
-                                photoPickerLauncher.launch("image/*")
+                            if (prompt.contains("Camera plate analysis")) {
+                                handleCameraClick()
                             } else {
                                 onSendMessage(prompt, useThinkingMode)
                             }
@@ -281,7 +490,7 @@ fun NutriBotScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(
-                onClick = { photoPickerLauncher.launch("image/*") },
+                onClick = { showAttachOptionsDialog = true },
                 modifier = Modifier
                     .size(44.dp)
                     .clip(CircleShape)
@@ -300,7 +509,7 @@ fun NutriBotScreen(
             OutlinedTextField(
                 value = inputText,
                 onValueChange = { inputText = it },
-                placeholder = { Text("Ask about nutrition or DIP pipeline...", style = MaterialTheme.typography.bodySmall) },
+                placeholder = { Text("Ask about food categories, snacks, liquids, or nutrition...", style = MaterialTheme.typography.bodySmall) },
                 modifier = Modifier
                     .weight(1f)
                     .testTag("chat_input_field"),
@@ -333,6 +542,63 @@ fun NutriBotScreen(
                     tint = Color.White
                 )
             }
+        }
+
+        // Attachment Options Dialog (Camera with Accompanist permissions or Gallery)
+        if (showAttachOptionsDialog) {
+            AlertDialog(
+                onDismissRequest = { showAttachOptionsDialog = false },
+                icon = {
+                    Icon(
+                        imageVector = Icons.Default.AddPhotoAlternate,
+                        contentDescription = null,
+                        tint = BentoPurplePrimary
+                    )
+                },
+                title = { Text("Attach Meal Photo", fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Choose how you want to add your meal picture:")
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(BentoPurpleContainer.copy(alpha = 0.5f))
+                                .clickable { handleCameraClick() }
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.CameraAlt, contentDescription = "Camera", tint = BentoPurplePrimary)
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text("Capture with Camera", fontWeight = FontWeight.Bold, color = BentoOnPurpleContainer)
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(BentoBlueContainer.copy(alpha = 0.5f))
+                                .clickable {
+                                    showAttachOptionsDialog = false
+                                    photoPickerLauncher.launch("image/*")
+                                }
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.PhotoLibrary, contentDescription = "Gallery", tint = BentoPurplePrimary)
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text("Select from Gallery", fontWeight = FontWeight.Bold, color = BentoOnBlueContainer)
+                        }
+                    }
+                },
+                confirmButton = {},
+                dismissButton = {
+                    TextButton(onClick = { showAttachOptionsDialog = false }) {
+                        Text("Cancel")
+                    }
+                }
+            )
         }
     }
 }

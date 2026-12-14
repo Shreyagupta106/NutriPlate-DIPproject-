@@ -154,7 +154,13 @@ object PdfReportGenerator {
             yPos += 22f
         }
 
-        yPos += 15f
+        yPos += 8f
+        val cat = result.categoryBreakdown
+        canvas.drawText("Category Differentiation Split (AI Engine & Grounding):", 40f, yPos, boldTextPaint)
+        yPos += 14f
+        val catSummary = "• Primary: ${cat.primaryType.displayName} | 🥦 Veggie: ${cat.vegFoodPct.toInt()}% | 🍗 No-Veg: ${cat.withoutVegFoodPct.toInt()}% | 🍟 Snacks: ${cat.snacksPct.toInt()}% | 🥤 Liquids: ${cat.liquidsPct.toInt()}%"
+        canvas.drawText(catSummary, 40f, yPos, textPaint)
+        yPos += 16f
 
         // Section 4: Recommendations
         canvas.drawText("4. Personalized Dietary Recommendations", 30f, yPos, sectionPaint)

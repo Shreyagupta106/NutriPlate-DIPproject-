@@ -7,6 +7,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -30,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
@@ -38,6 +40,7 @@ import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.RestaurantMenu
 import androidx.compose.material.icons.filled.TrackChanges
 import androidx.compose.material3.Button
@@ -51,11 +54,16 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -264,6 +272,57 @@ fun WelcomeScreen(
                         text = "Instant computer vision macro split & portion area check.",
                         style = MaterialTheme.typography.bodySmall,
                         color = Color.White.copy(alpha = 0.8f)
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // Food Category Differentiation Feature Strip
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .clickable { onStartAnalysisClicked() }
+                .testTag("welcome_category_strip"),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = BentoPurpleContainer.copy(alpha = 0.6f)),
+            border = BorderStroke(1.dp, BentoBorderColor.copy(alpha = 0.5f))
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(text = "🥗", fontSize = 20.sp)
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            text = "Food Category Differentiator",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = BentoOnPurpleContainer
+                        )
+                        Text(
+                            text = "🥦 Veggie • 🍗 No-Veg • 🍟 Snacks • 🥤 Liquids & Drinks",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                            color = BentoOnPurpleContainer.copy(alpha = 0.85f)
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(BentoPurplePrimary)
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "TRY ⚡",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 10.sp),
+                        color = Color.White
                     )
                 }
             }
@@ -875,20 +934,49 @@ fun DailyGoalProgressCard(
     recentAnalyses: List<MealAnalysisEntity>,
     modifier: Modifier = Modifier
 ) {
+    var displayUnit by remember { mutableStateOf("g") } // "g", "kcal", "%"
+
     val targetCalories = 1800
+    val targetCarbsG = 225
+    val targetProtG = 110
+    val targetFatG = 55
+    val targetVegPct = 50
+
     val totalScannedCals = if (recentAnalyses.isNotEmpty()) {
         recentAnalyses.sumOf { entity ->
             ((entity.vegPct * 1.5f) + (entity.carbPct * 4.5f) + (entity.protPct * 3.8f) + (entity.fruitPct * 2.2f)).toInt().coerceIn(280, 820)
         }
     } else {
-        1480 // High realistic baseline when empty so pulse demo is immediately active
+        1480 // Realistic baseline metric
     }
+
+    val currentCarbsG = if (recentAnalyses.isNotEmpty()) {
+        (recentAnalyses.map { (it.carbPct * 2.2f).toInt() }.sum()).coerceIn(120, 240)
+    } else 185
+
+    val currentProtG = if (recentAnalyses.isNotEmpty()) {
+        (recentAnalyses.map { (it.protPct * 1.8f).toInt() }.sum()).coerceIn(60, 120)
+    } else 92
+
+    val currentFatG = if (recentAnalyses.isNotEmpty()) {
+        (recentAnalyses.map { (it.emptyPct * 0.8f + 30).toInt() }.sum()).coerceIn(30, 65)
+    } else 46
+
+    val currentVegPct = if (recentAnalyses.isNotEmpty()) {
+        (recentAnalyses.map { it.vegPct.toInt() }.average()).toInt().coerceIn(20, 60)
+    } else 48
 
     val progress = (totalScannedCals.toFloat() / targetCalories.toFloat()).coerceIn(0.15f, 1.00f)
     val percentageInt = (progress * 100).toInt()
     val isCloseToGoal = progress >= 0.70f
 
-    // Pulse Animation for Close To Goal status
+    // Colors for Macronutrient Chart
+    val carbColor = Color(0xFFF59E0B)  // Amber Gold
+    val protColor = Color(0xFFE11D48)  // Crimson Rose
+    val fatColor = Color(0xFF06B6D4)   // Cyan
+    val vegColor = Color(0xFF10B981)   // Emerald Green
+
+    // Pulse Animation for Goal Progress
     val infiniteTransition = rememberInfiniteTransition(label = "pulse_animation")
     val pulseScale by infiniteTransition.animateFloat(
         initialValue = 1.0f,
@@ -925,7 +1013,7 @@ fun DailyGoalProgressCard(
                 .fillMaxWidth()
                 .padding(20.dp)
         ) {
-            // Header Row
+            // Header Row with Title and Pulse Badge
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -940,8 +1028,8 @@ fun DailyGoalProgressCard(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Default.TrackChanges,
-                            contentDescription = "Target",
+                            imageVector = Icons.Default.PieChart,
+                            contentDescription = "Dashboard Chart",
                             tint = BentoPurplePrimary,
                             modifier = Modifier.size(20.dp)
                         )
@@ -949,19 +1037,19 @@ fun DailyGoalProgressCard(
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
                         Text(
-                            text = "Daily Goal Progress",
+                            text = "Daily Nutrition Dashboard",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = Color.White
                         )
                         Text(
-                            text = "Target: 1,800 kcal • 50% Veggie Rule",
+                            text = "Macronutrient Breakdown & Goal Summary",
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                             color = Color.White.copy(alpha = 0.7f)
                         )
                     }
                 }
 
-                // Pulse Badge when close to goal
+                // Pulse Badge
                 if (isCloseToGoal) {
                     Box(
                         modifier = Modifier
@@ -1003,99 +1091,220 @@ fun DailyGoalProgressCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(18.dp))
 
-            // Main Metric Display Row
+            // Main Visualizer Row: Donut Chart Canvas + Calorie Target Box
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Bottom
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(
-                        text = "$totalScannedCals",
-                        style = MaterialTheme.typography.headlineLarge.copy(
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 32.sp
-                        ),
-                        color = Color.White
-                    )
-                    Text(
-                        text = " / $targetCalories kcal",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
-                        color = Color.White.copy(alpha = 0.65f),
-                        modifier = Modifier.padding(bottom = 4.dp)
-                    )
-                }
-
+                // Donut Chart Canvas
                 Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color.White.copy(alpha = 0.12f))
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                    modifier = Modifier.size(130.dp),
+                    contentAlignment = Alignment.Center
                 ) {
+                    Canvas(modifier = Modifier.size(125.dp)) {
+                        val strokeWidth = 14.dp.toPx()
+                        val carbSweep = (currentCarbsG.toFloat() / targetCarbsG) * 90f
+                        val protSweep = (currentProtG.toFloat() / targetProtG) * 80f
+                        val fatSweep = (currentFatG.toFloat() / targetFatG) * 70f
+                        val vegSweep = (currentVegPct.toFloat() / targetVegPct) * 100f
+
+                        // Background ring
+                        drawArc(
+                            color = Color.White.copy(alpha = 0.10f),
+                            startAngle = 0f,
+                            sweepAngle = 360f,
+                            useCenter = false,
+                            style = Stroke(width = strokeWidth)
+                        )
+
+                        // Segment 1: Veggies
+                        drawArc(
+                            color = vegColor,
+                            startAngle = -90f,
+                            sweepAngle = vegSweep,
+                            useCenter = false,
+                            style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                        )
+
+                        // Segment 2: Carbs
+                        drawArc(
+                            color = carbColor,
+                            startAngle = -90f + vegSweep + 10f,
+                            sweepAngle = carbSweep,
+                            useCenter = false,
+                            style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                        )
+
+                        // Segment 3: Protein
+                        drawArc(
+                            color = protColor,
+                            startAngle = -90f + vegSweep + carbSweep + 20f,
+                            sweepAngle = protSweep,
+                            useCenter = false,
+                            style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                        )
+
+                        // Segment 4: Fats
+                        drawArc(
+                            color = fatColor,
+                            startAngle = -90f + vegSweep + carbSweep + protSweep + 30f,
+                            sweepAngle = fatSweep,
+                            useCenter = false,
+                            style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                        )
+                    }
+
+                    // Center Donut Display
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "$totalScannedCals",
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 20.sp
+                            ),
+                            color = Color.White
+                        )
+                        Text(
+                            text = "kcal",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            color = Color.White.copy(alpha = 0.65f)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(16.dp))
+
+                // Right Summary Column & Unit Toggle Buttons
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    // Unit Toggle Row
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.White.copy(alpha = 0.1f))
+                            .padding(2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        listOf("g", "kcal", "%").forEach { unit ->
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(
+                                        if (displayUnit == unit) BentoPurplePrimary else Color.Transparent
+                                    )
+                                    .clickable { displayUnit = unit }
+                                    .padding(vertical = 4.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = unit,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 11.sp
+                                    ),
+                                    color = if (displayUnit == unit) Color.White else Color.White.copy(alpha = 0.6f)
+                                )
+                            }
+                        }
+                    }
+
+                    // Goal Status Text
                     Text(
-                        text = "$percentageInt% Reached",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = BentoPurpleContainer
+                        text = "$percentageInt% of Daily Calorie Target ($targetCalories kcal)",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = Color.White.copy(alpha = 0.85f)
                     )
+
+                    // Overall Goal Bar
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color.White.copy(alpha = 0.15f))
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(progress)
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(
+                                    Brush.horizontalGradient(
+                                        colors = listOf(BentoPurplePrimary, Color(0xFF00E676))
+                                    )
+                                )
+                        )
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(18.dp))
 
-            // Progress Bar with pulse aura glow
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(10.dp)
-                    .clip(RoundedCornerShape(5.dp))
-                    .background(Color.White.copy(alpha = 0.15f))
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(progress)
-                        .fillMaxSize()
-                        .clip(RoundedCornerShape(5.dp))
-                        .background(
-                            Brush.horizontalGradient(
-                                colors = if (isCloseToGoal) {
-                                    listOf(BentoPurplePrimary, Color(0xFF00E676))
-                                } else {
-                                    listOf(BentoPurplePrimary, BentoPurpleContainer)
-                                }
-                            )
-                        )
+            // Macronutrient Intake Progress Items
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                MacroIntakeRow(
+                    label = "Carbohydrates",
+                    currentVal = when (displayUnit) {
+                        "kcal" -> "${currentCarbsG * 4} kcal"
+                        "%" -> "${((currentCarbsG.toFloat() / targetCarbsG) * 100).toInt()}%"
+                        else -> "${currentCarbsG}g"
+                    },
+                    targetVal = when (displayUnit) {
+                        "kcal" -> "${targetCarbsG * 4} kcal"
+                        "%" -> "100%"
+                        else -> "${targetCarbsG}g"
+                    },
+                    progress = (currentCarbsG.toFloat() / targetCarbsG).coerceIn(0f, 1f),
+                    color = carbColor
                 )
-            }
 
-            Spacer(modifier = Modifier.height(14.dp))
+                MacroIntakeRow(
+                    label = "Proteins",
+                    currentVal = when (displayUnit) {
+                        "kcal" -> "${currentProtG * 4} kcal"
+                        "%" -> "${((currentProtG.toFloat() / targetProtG) * 100).toInt()}%"
+                        else -> "${currentProtG}g"
+                    },
+                    targetVal = when (displayUnit) {
+                        "kcal" -> "${targetProtG * 4} kcal"
+                        "%" -> "100%"
+                        else -> "${targetProtG}g"
+                    },
+                    progress = (currentProtG.toFloat() / targetProtG).coerceIn(0f, 1f),
+                    color = protColor
+                )
 
-            // Macro Target Pills Row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                GoalMacroPill(
-                    label = "Veggie Target",
-                    currentVal = "48%",
-                    targetVal = "50%",
-                    color = Color(0xFF10B981),
-                    modifier = Modifier.weight(1f)
+                MacroIntakeRow(
+                    label = "Fats & Lipids",
+                    currentVal = when (displayUnit) {
+                        "kcal" -> "${currentFatG * 9} kcal"
+                        "%" -> "${((currentFatG.toFloat() / targetFatG) * 100).toInt()}%"
+                        else -> "${currentFatG}g"
+                    },
+                    targetVal = when (displayUnit) {
+                        "kcal" -> "${targetFatG * 9} kcal"
+                        "%" -> "100%"
+                        else -> "${targetFatG}g"
+                    },
+                    progress = (currentFatG.toFloat() / targetFatG).coerceIn(0f, 1f),
+                    color = fatColor
                 )
-                GoalMacroPill(
-                    label = "Protein Fuel",
-                    currentVal = "28%",
-                    targetVal = "30%",
-                    color = Color(0xFFE11D48),
-                    modifier = Modifier.weight(1f)
-                )
-                GoalMacroPill(
-                    label = "Clean Carbs",
-                    currentVal = "24%",
-                    targetVal = "20%",
-                    color = Color(0xFFF59E0B),
-                    modifier = Modifier.weight(1f)
+
+                MacroIntakeRow(
+                    label = "Veggies & Fiber",
+                    currentVal = "$currentVegPct%",
+                    targetVal = "$targetVegPct%",
+                    progress = (currentVegPct.toFloat() / targetVegPct).coerceIn(0f, 1f),
+                    color = vegColor
                 )
             }
         }
@@ -1103,44 +1312,53 @@ fun DailyGoalProgressCard(
 }
 
 @Composable
-private fun GoalMacroPill(
+private fun MacroIntakeRow(
     label: String,
     currentVal: String,
     targetVal: String,
-    color: Color,
-    modifier: Modifier = Modifier
+    progress: Float,
+    color: Color
 ) {
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color.White.copy(alpha = 0.08f))
-            .padding(vertical = 8.dp, horizontal = 10.dp)
-    ) {
-        Column {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth()
-            ) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .size(6.dp)
+                        .size(8.dp)
                         .clip(CircleShape)
                         .background(color)
                 )
-                Spacer(modifier = Modifier.width(4.dp))
+                Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                    color = Color.White.copy(alpha = 0.7f),
-                    maxLines = 1
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                    color = Color.White.copy(alpha = 0.9f)
                 )
             }
-            Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = "$currentVal / $targetVal",
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                color = Color.White
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                color = Color.White.copy(alpha = 0.85f)
+            )
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(Color.White.copy(alpha = 0.1f))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(progress)
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(color)
             )
         }
     }

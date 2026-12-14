@@ -3,9 +3,12 @@ package com.example.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,11 +26,16 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -39,12 +47,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.AnalysisResult
+import com.example.data.FoodCategoryBreakdown
+import com.example.data.FoodCategoryType
 import com.example.data.FoodGroup
+import com.example.data.GoogleSearchSource
 import com.example.ui.components.DipStageViewer
 import com.example.ui.components.FoodGroupBarChart
 import com.example.ui.components.FoodPieChart
@@ -54,6 +66,7 @@ import com.example.ui.theme.BentoBlueContainer
 import com.example.ui.theme.BentoBorderColor
 import com.example.ui.theme.BentoDarkCard
 import com.example.ui.theme.BentoLightPurpleContainer
+import com.example.ui.theme.BentoOnBlueContainer
 import com.example.ui.theme.BentoOnDarkCard
 import com.example.ui.theme.BentoOnPurpleContainer
 import com.example.ui.theme.BentoPurpleContainer
@@ -63,15 +76,20 @@ import com.example.ui.theme.ColorEmpty
 import com.example.ui.theme.ColorFruits
 import com.example.ui.theme.ColorProtein
 import com.example.ui.theme.ColorVegetables
+import com.example.ui.theme.NutriCitrusOrange
+import com.example.ui.theme.NutriGreenPrimary
 import com.example.ui.theme.SoftWhiteBg
 import java.io.File
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ResultsScreen(
     result: AnalysisResult?,
     onExportPdfClicked: () -> Unit,
     onAskNutriBotClicked: () -> Unit,
     onAnalyzeWithGeminiClicked: () -> Unit,
+    onVerifyWithGoogleSearchClicked: () -> Unit = {},
+    isVerifyingCategory: Boolean = false,
     generatedPdfFile: File?,
     modifier: Modifier = Modifier
 ) {
@@ -133,7 +151,7 @@ fun ResultsScreen(
         ) {
             Column {
                 Text(
-                    text = "DIP ANALYSIS REPORT",
+                    text = "GEMINI AI ANALYSIS REPORT",
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.5.sp
@@ -217,7 +235,7 @@ fun ResultsScreen(
                             .padding(8.dp)
                     ) {
                         Text(
-                            text = "Color Segmented Overlay",
+                            text = "AI Visual Analysis",
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                             color = Color.White
                         )
@@ -226,11 +244,22 @@ fun ResultsScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(20.dp))
+
+        // =========================================================================
+        // CATEGORY DIFFERENTIATION HUB (Veg vs No-Veg vs Snacks vs Liquids & Beverages)
+        // =========================================================================
+        CategoryDifferentiationCard(
+            categoryBreakdown = result.categoryBreakdown,
+            isVerifying = isVerifyingCategory,
+            onVerifyClicked = onVerifyWithGoogleSearchClicked
+        )
+
+        Spacer(modifier = Modifier.height(20.dp))
 
         // Food Group Percentage Bento Grid Cards (5 Categories)
         Text(
-            text = "Food Portion Percentages",
+            text = "Food Portion Percentages (DIP Pixel Count)",
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
             color = Color(0xFF1C1B1F)
         )
@@ -355,7 +384,7 @@ fun ResultsScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "NutriBot AI Assessment",
+                            text = "NutriBot AI & Google Search",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = BentoOnPurpleContainer
                         )
@@ -373,11 +402,11 @@ fun ResultsScreen(
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
                     text = if (result.healthyPlateScore >= 80) {
-                        "Excellent plate balance! Your meal aligns well with WHO recommended dietary ratios for vegetables and lean proteins."
+                        "Excellent plate balance! Your meal aligns well with WHO recommended dietary ratios for vegetable food and lean protein sources."
                     } else if (result.healthyPlateScore >= 50) {
-                        "Moderate balance. Consider adding more leafy greens or colorful vegetables to increase fiber and micronutrients."
+                        "Moderate balance. Consider adding more green vegetable food to replace high-carb or snack portions for better metabolic response."
                     } else {
-                        "High carbohydrate or empty area ratio detected. Try increasing vegetable portion size to half of your plate."
+                        "High carbohydrate or low vegetable ratio detected. Try increasing vegetable portion to half of your plate."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = BentoOnPurpleContainer.copy(alpha = 0.85f),
@@ -440,6 +469,341 @@ fun ResultsScreen(
         }
 
         Spacer(modifier = Modifier.height(24.dp))
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun CategoryDifferentiationCard(
+    categoryBreakdown: FoodCategoryBreakdown,
+    isVerifying: Boolean,
+    onVerifyClicked: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val uriHandler = LocalUriHandler.current
+
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("category_differentiation_card"),
+        shape = RoundedCornerShape(28.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        border = BorderStroke(1.dp, BentoBorderColor.copy(alpha = 0.6f))
+    ) {
+        Column(modifier = Modifier.padding(18.dp)) {
+            // Header
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(categoryBreakdown.primaryType.color.copy(alpha = 0.15f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = categoryBreakdown.primaryType.iconEmoji,
+                            fontSize = 18.sp
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            text = "CATEGORY DIFFERENTIATION",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.2.sp
+                            ),
+                            color = categoryBreakdown.primaryType.color
+                        )
+                        Text(
+                            text = "Food Type & Phase Split",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = Color(0xFF1C1B1F)
+                        )
+                    }
+                }
+
+                // Primary Badge
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(categoryBreakdown.primaryType.color.copy(alpha = 0.15f))
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = categoryBreakdown.primaryType.shortLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = categoryBreakdown.primaryType.color
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // 4-Pillars Comparison Grid (Veg vs Without Veg vs Snacks vs Liquids)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                CategorySplitTile(
+                    modifier = Modifier.weight(1f),
+                    emoji = "🥦",
+                    title = "Veggie Food",
+                    percent = categoryBreakdown.vegFoodPct,
+                    color = FoodCategoryType.VEGETABLE_FOOD.color,
+                    isPrimary = categoryBreakdown.primaryType == FoodCategoryType.VEGETABLE_FOOD
+                )
+                CategorySplitTile(
+                    modifier = Modifier.weight(1f),
+                    emoji = "🍗",
+                    title = "No-Veg",
+                    percent = categoryBreakdown.withoutVegFoodPct,
+                    color = FoodCategoryType.WITHOUT_VEGETABLE_FOOD.color,
+                    isPrimary = categoryBreakdown.primaryType == FoodCategoryType.WITHOUT_VEGETABLE_FOOD
+                )
+                CategorySplitTile(
+                    modifier = Modifier.weight(1f),
+                    emoji = "🍟",
+                    title = "Snacks",
+                    percent = categoryBreakdown.snacksPct,
+                    color = FoodCategoryType.ALL_TYPES_SNACKS.color,
+                    isPrimary = categoryBreakdown.primaryType == FoodCategoryType.ALL_TYPES_SNACKS
+                )
+                CategorySplitTile(
+                    modifier = Modifier.weight(1f),
+                    emoji = "🥤",
+                    title = "Liquids",
+                    percent = categoryBreakdown.liquidsPct,
+                    color = FoodCategoryType.LIQUIDS_BEVERAGES.color,
+                    isPrimary = categoryBreakdown.primaryType == FoodCategoryType.LIQUIDS_BEVERAGES
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Rationale explanation box
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(SoftWhiteBg)
+                    .padding(12.dp)
+            ) {
+                Column {
+                    Text(
+                        text = "Classification Rationale:",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = Color(0xFF475569)
+                    )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = categoryBreakdown.classificationReason,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFF334155),
+                        lineHeight = 17.sp
+                    )
+
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "💡 Health Guidance: ${categoryBreakdown.healthNotes}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFF0F766E),
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Google Search Grounding Verification Section
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = BentoBlueContainer.copy(alpha = 0.5f)),
+                border = BorderStroke(1.dp, BentoBorderColor.copy(alpha = 0.4f))
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.Public,
+                                contentDescription = "Google Search Data",
+                                tint = BentoOnBlueContainer,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Google Search Data Grounding",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = BentoOnBlueContainer
+                            )
+                        }
+
+                        Button(
+                            onClick = onVerifyClicked,
+                            enabled = !isVerifying,
+                            shape = RoundedCornerShape(16.dp),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = BentoPurplePrimary),
+                            modifier = Modifier.testTag("verify_google_search_button")
+                        ) {
+                            if (isVerifying) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(14.dp),
+                                    strokeWidth = 2.dp,
+                                    color = Color.White
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Searching...", fontSize = 11.sp, color = Color.White)
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.Search,
+                                    contentDescription = "Search",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Verify with Google", fontSize = 11.sp, color = Color.White)
+                            }
+                        }
+                    }
+
+                    if (categoryBreakdown.googleSearchQueries.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Web Search Queries:",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = BentoOnBlueContainer.copy(alpha = 0.8f)
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            categoryBreakdown.googleSearchQueries.forEach { query ->
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color.White.copy(alpha = 0.8f))
+                                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                                ) {
+                                    Text(
+                                        text = "🔍 $query",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                        color = Color(0xFF1E293B)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (categoryBreakdown.googleSearchSources.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Verified Grounding Sources:",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = BentoOnBlueContainer.copy(alpha = 0.8f)
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            categoryBreakdown.googleSearchSources.take(3).forEach { source ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Color.White.copy(alpha = 0.7f))
+                                        .clickable {
+                                            try {
+                                                uriHandler.openUri(source.url)
+                                            } catch (e: Exception) {
+                                                // Ignore invalid uri
+                                            }
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Language,
+                                        contentDescription = "Source",
+                                        tint = BentoPurplePrimary,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = source.title,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Medium
+                                        ),
+                                        color = Color(0xFF0369A1),
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CategorySplitTile(
+    emoji: String,
+    title: String,
+    percent: Float,
+    color: Color,
+    isPrimary: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier.height(86.dp),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (isPrimary) color.copy(alpha = 0.16f) else SoftWhiteBg
+        ),
+        border = BorderStroke(
+            width = if (isPrimary) 2.dp else 1.dp,
+            color = if (isPrimary) color else BentoBorderColor.copy(alpha = 0.4f)
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(text = emoji, fontSize = 16.sp)
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 10.sp,
+                    fontWeight = if (isPrimary) FontWeight.ExtraBold else FontWeight.Medium
+                ),
+                color = if (isPrimary) color else Color(0xFF475569),
+                maxLines = 1
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = "${percent.toInt()}%",
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp
+                ),
+                color = Color(0xFF1C1B1F)
+            )
+        }
     }
 }
 
